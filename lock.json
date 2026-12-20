@@ -1,0 +1,11 @@
+{
+  "cache-web": {
+    "sha": "5f7aff48bfc64a50e462d7d62f132c470212156e",
+    "base": "b1597d6d58ad3bc5bcf2d93022bc893add7ce66b",
+    "path": "cached_network_image",
+    "repo": "wenxig/pilinara-image-cache",
+    "upstream": "bggRGjQaUbCoE/flutter_cached_network_image_ce",
+    "track": "develop",
+    "package": "cached_network_image_ce"
+  }
+}
