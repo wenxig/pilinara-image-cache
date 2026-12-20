@@ -1,9 +1,8 @@
 import 'dart:io';
 
 import 'package:cached_network_image_ce/cached_network_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blurhash/flutter_blurhash.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'benchmark_page.dart';
 
@@ -89,11 +88,11 @@ class BasicContent extends StatelessWidget {
                     'https://upload.wikimedia.org/wikipedia/commons/0/02/SVG_logo.svg',
                 placeholder: (context, url) =>
                     const CircularProgressIndicator(),
-                unsupportedImageBuilder: (context, url, bytes) =>
-                    SvgPicture.memory(
-                  bytes,
-                  fit: BoxFit.contain,
-                ),
+                // unsupportedImageBuilder: (context, url, bytes) =>
+                //     SvgPicture.memory(
+                //   bytes,
+                //   fit: BoxFit.contain,
+                // ),
                 errorBuilder: (context, error, stackTrace) =>
                     const Icon(Icons.error),
               ),
@@ -111,11 +110,11 @@ class BasicContent extends StatelessWidget {
             ),
             _sizedContainer(
               CachedNetworkImage(
-                progressIndicatorBuilder: (context, url, progress) => Center(
-                  child: CircularProgressIndicator(
-                    value: progress.progress,
-                  ),
-                ),
+                // progressIndicatorBuilder: (context, url, progress) => Center(
+                //   child: CircularProgressIndicator(
+                //     value: progress.progress,
+                //   ),
+                // ),
                 imageUrl:
                     'https://images.unsplash.com/photo-1532264523420-881a47db012d?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9',
               ),

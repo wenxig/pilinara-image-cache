@@ -14,7 +14,7 @@ typedef ImageWidgetBuilder = Widget Function(
 
 /// Builder function to create a placeholder widget. The function is called
 /// once while the ImageProvider is loading the image.
-typedef PlaceholderWidgetBuilder = Widget Function(
+typedef PlaceholderWidgetBuilder = Widget? Function(
   BuildContext context,
   String url,
 );
@@ -57,7 +57,7 @@ typedef UnsupportedImageWidgetBuilder = Widget Function(
 );
 
 /// Image widget to show NetworkImage with caching functionality.
-class CachedNetworkImage extends StatefulWidget {
+class CachedNetworkImage extends StatelessWidget {
   /// Get the current log level of the cache manager.
   static CacheManagerLogLevel get logLevel => CacheManager.logLevel;
 
@@ -86,6 +86,8 @@ class CachedNetworkImage extends StatefulWidget {
     ).evict();
   }
 
+  final CachedNetworkImageProvider _image;
+
   /// Option to use cacheManager with other settings
   final BaseCacheManager? cacheManager;
 
@@ -101,31 +103,8 @@ class CachedNetworkImage extends StatefulWidget {
   /// Widget displayed while the target [imageUrl] is loading.
   final PlaceholderWidgetBuilder? placeholder;
 
-  /// Widget displayed while the target [imageUrl] is loading.
-  final ProgressIndicatorBuilder? progressIndicatorBuilder;
-
-  /// Widget displayed while the target [imageUrl] failed loading.
-  @Deprecated('Use errorBuilder instead.')
-  final LoadingErrorWidgetBuilder? errorWidget;
-
   /// Builder displayed while the target [imageUrl] failed loading.
   final ImageErrorWidgetBuilder? errorBuilder;
-
-  /// Builder for images whose format is not supported by Flutter's standard
-  /// image codec (e.g. SVG).
-  ///
-  /// When set, the image is still downloaded and cached normally. If the
-  /// cached bytes cannot be decoded as a raster image, this builder is called
-  /// with the raw bytes so you can render them with a custom package such as
-  /// `flutter_svg`.
-  ///
-  /// If this is `null` and the image format is unsupported, the
-  /// [errorWidget] builder is called instead (with an
-  /// [UnsupportedImageFormatException]).
-  final UnsupportedImageWidgetBuilder? unsupportedImageBuilder;
-
-  /// The duration of the fade-in animation for the [placeholder].
-  final Duration? placeholderFadeInDuration;
 
   /// The duration of the fade-out animation for the [placeholder].
   final Duration? fadeOutDuration;
@@ -236,12 +215,6 @@ class CachedNetworkImage extends StatefulWidget {
   /// If not given a value, defaults to FilterQuality.low.
   final FilterQuality filterQuality;
 
-  /// Will resize the image in memory to have a certain width using [ResizeImage]
-  final int? memCacheWidth;
-
-  /// Will resize the image in memory to have a certain height using [ResizeImage]
-  final int? memCacheHeight;
-
   /// Will resize the image and store the resized image in the disk cache.
   final int? maxWidthDiskCache;
 
@@ -261,31 +234,21 @@ class CachedNetworkImage extends StatefulWidget {
   /// durations are extremely short.
   final Duration minimumGifFrameDuration;
 
-  /// When true (the default), the placeholder and fade-in/out animations are
-  /// skipped when the image is already available in the disk cache. This
-  /// prevents an unnecessary visual flicker for images that load almost
-  /// instantly from cache.
-  ///
-  /// Set to `false` to always show the placeholder and fade animations,
-  /// regardless of cache status.
-  final bool disablePlaceholderOnCacheHit;
-
   final bool gaplessPlayback;
+
+  final bool isCacheWidth;
 
   /// CachedNetworkImage shows a network image using a caching mechanism. It also
   /// provides support for a placeholder, showing an error and fading into the
   /// loaded image. Next to that it supports most features of a default Image
   /// widget.
-  const CachedNetworkImage({
+  CachedNetworkImage({
     super.key,
     required this.imageUrl,
     this.httpHeaders,
     this.imageBuilder,
     this.placeholder,
-    this.progressIndicatorBuilder,
-    @Deprecated('Use errorBuilder instead.') this.errorWidget,
     this.errorBuilder,
-    this.unsupportedImageBuilder,
     this.fadeOutDuration = const Duration(milliseconds: 1000),
     this.fadeOutCurve = Curves.easeOut,
     this.fadeInDuration = const Duration(milliseconds: 500),
@@ -301,9 +264,6 @@ class CachedNetworkImage extends StatefulWidget {
     this.color,
     this.filterQuality = FilterQuality.low,
     this.colorBlendMode,
-    this.placeholderFadeInDuration,
-    this.memCacheWidth,
-    this.memCacheHeight,
     this.cacheKey,
     this.maxWidthDiskCache,
     this.maxHeightDiskCache,
@@ -311,213 +271,56 @@ class CachedNetworkImage extends StatefulWidget {
     this.imageRenderMethodForWeb = ImageRenderMethodForWeb.HtmlImage,
     this.scale = 1.0,
     this.minimumGifFrameDuration = const Duration(milliseconds: 100),
-    this.disablePlaceholderOnCacheHit = false,
     this.gaplessPlayback = false,
-  });
-
-  @override
-  State<CachedNetworkImage> createState() => _CachedNetworkImageState();
-}
-
-class _CachedNetworkImageState extends State<CachedNetworkImage> {
-  late CachedNetworkImageProvider _image;
-
-  /// Whether the placeholder should be suppressed because the image is
-  /// available in the disk cache (and will load almost instantly).
-  ///
-  /// Starts as `true` (optimistic) when [disablePlaceholderOnCacheHit] is
-  /// enabled. If the async cache check reveals the image is NOT cached, this
-  /// flips to `false` and the placeholder appears via [setState].
-  bool _skipPlaceholder = false;
-
-  /// Incremented each time [_preCheckCache] is called so that stale async
-  /// completions (from a previous URL or config) are discarded.
-  int _preCheckGeneration = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _createImageProvider();
-    if (widget.disablePlaceholderOnCacheHit) {
-      _skipPlaceholder = true;
-      _preCheckCache();
-    }
-  }
-
-  @override
-  void didUpdateWidget(CachedNetworkImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    final imageConfigChanged = oldWidget.imageUrl != widget.imageUrl ||
-        oldWidget.cacheKey != widget.cacheKey ||
-        oldWidget.cacheManager != widget.cacheManager ||
-        oldWidget.httpHeaders != widget.httpHeaders ||
-        oldWidget.maxWidthDiskCache != widget.maxWidthDiskCache ||
-        oldWidget.maxHeightDiskCache != widget.maxHeightDiskCache ||
-        oldWidget.imageRenderMethodForWeb != widget.imageRenderMethodForWeb ||
-        oldWidget.scale != widget.scale ||
-        oldWidget.minimumGifFrameDuration != widget.minimumGifFrameDuration ||
-        oldWidget.errorListener != widget.errorListener;
-
-    if (imageConfigChanged) {
-      _createImageProvider();
-    }
-
-    if (imageConfigChanged ||
-        oldWidget.disablePlaceholderOnCacheHit !=
-            widget.disablePlaceholderOnCacheHit) {
-      if (widget.disablePlaceholderOnCacheHit) {
-        _skipPlaceholder = true;
-        _preCheckCache();
-      } else {
-        _skipPlaceholder = false;
-      }
-    }
-  }
-
-  void _createImageProvider() {
-    _image = CachedNetworkImageProvider(
-      widget.imageUrl,
-      headers: widget.httpHeaders,
-      cacheManager: widget.cacheManager,
-      cacheKey: widget.cacheKey,
-      imageRenderMethodForWeb: widget.imageRenderMethodForWeb,
-      maxWidth: widget.maxWidthDiskCache,
-      maxHeight: widget.maxHeightDiskCache,
-      errorListener: widget.errorListener,
-      scale: widget.scale,
-      minimumGifFrameDuration: widget.minimumGifFrameDuration,
-    );
-  }
-
-  Future<void> _preCheckCache() async {
-    final generation = ++_preCheckGeneration;
-    final cm =
-        widget.cacheManager ?? CachedNetworkImageProvider.defaultCacheManager;
-    try {
-      final cached =
-          await cm.getFileFromCache(widget.cacheKey ?? widget.imageUrl);
-      if (generation != _preCheckGeneration) return;
-      if (mounted && cached == null) {
-        setState(() => _skipPlaceholder = false);
-      }
-    } on Object catch (_) {
-      if (generation != _preCheckGeneration) return;
-      // If the cache check fails, fall back to showing the placeholder.
-      if (mounted) {
-        setState(() => _skipPlaceholder = false);
-      }
-    }
-  }
+    this.isCacheWidth = true,
+  }) : _image = CachedNetworkImageProvider(
+          imageUrl,
+          headers: httpHeaders,
+          cacheManager: cacheManager,
+          cacheKey: cacheKey,
+          imageRenderMethodForWeb: imageRenderMethodForWeb,
+          maxWidth: maxWidthDiskCache,
+          maxHeight: maxHeightDiskCache,
+          errorListener: errorListener,
+          scale: scale,
+          minimumGifFrameDuration: minimumGifFrameDuration,
+        );
 
   @override
   Widget build(BuildContext context) {
-    final hasCustomBuilder = widget.imageBuilder != null ||
-        widget.placeholder != null ||
-        widget.progressIndicatorBuilder != null ||
-        widget.errorWidget != null ||
-        widget.errorBuilder != null ||
-        widget.unsupportedImageBuilder != null;
-
-    OctoPlaceholderBuilder? octoPlaceholderBuilder;
-    OctoProgressIndicatorBuilder? octoProgressIndicatorBuilder;
-    Duration? effectiveFadeOutDuration = widget.fadeOutDuration;
-    Duration effectiveFadeInDuration = widget.fadeInDuration;
-    Duration? effectivePlaceholderFadeInDuration =
-        widget.placeholderFadeInDuration;
-
-    if (_skipPlaceholder) {
-      // Image is in disk cache — skip placeholder and fade animations
-      // so the image appears instantly.
-      octoPlaceholderBuilder = null;
-      octoProgressIndicatorBuilder = null;
-      effectiveFadeOutDuration = Duration.zero;
-      effectiveFadeInDuration = Duration.zero;
-      effectivePlaceholderFadeInDuration = Duration.zero;
-    } else {
-      octoPlaceholderBuilder =
-          widget.placeholder != null ? _octoPlaceholderBuilder : null;
-      octoProgressIndicatorBuilder = widget.progressIndicatorBuilder != null
-          ? _octoProgressIndicatorBuilder
-          : null;
-
-      /// If there is no placeholder OctoImage does not fade, so always set an
-      /// (empty) placeholder as this always used to be the behaviour of
-      /// CachedNetworkImage.
-      if (octoPlaceholderBuilder == null &&
-          octoProgressIndicatorBuilder == null) {
-        octoPlaceholderBuilder = (context) => Container();
-      }
-    }
-
-    return OctoImage(
-      image: _image,
-      imageBuilder: widget.imageBuilder != null ? _octoImageBuilder : null,
-      placeholderBuilder: octoPlaceholderBuilder,
-      progressIndicatorBuilder: octoProgressIndicatorBuilder,
-      errorBuilder: hasCustomBuilder ? _octoErrorBuilder : null,
-      fadeOutDuration: effectiveFadeOutDuration,
-      fadeOutCurve: widget.fadeOutCurve,
-      fadeInDuration: effectiveFadeInDuration,
-      fadeInCurve: widget.fadeInCurve,
-      width: widget.width,
-      height: widget.height,
-      fit: widget.fit,
-      alignment: widget.alignment,
-      repeat: widget.repeat,
-      matchTextDirection: widget.matchTextDirection,
-      color: widget.color,
-      filterQuality: widget.filterQuality,
-      colorBlendMode: widget.colorBlendMode,
-      placeholderFadeInDuration: effectivePlaceholderFadeInDuration,
-      useOldImageOnUrlChange: widget.useOldImageOnUrlChange,
-      memCacheWidth: widget.memCacheWidth,
-      memCacheHeight: widget.memCacheHeight,
-      gaplessPlayback: widget.gaplessPlayback,
+    return SizedBox(
+      width: width,
+      height: height,
+      child: OctoImage(
+        image: _image,
+        imageBuilder: imageBuilder != null ? _octoImageBuilder : null,
+        placeholderBuilder:
+            placeholder != null ? _octoPlaceholderBuilder : null,
+        errorBuilder: errorBuilder,
+        fadeOutDuration: fadeOutDuration,
+        fadeOutCurve: fadeOutCurve,
+        fadeInDuration: fadeInDuration,
+        fadeInCurve: fadeInCurve,
+        width: width,
+        height: height,
+        fit: fit,
+        alignment: alignment,
+        repeat: repeat,
+        matchTextDirection: matchTextDirection,
+        color: color,
+        filterQuality: filterQuality,
+        colorBlendMode: colorBlendMode,
+        gaplessPlayback: gaplessPlayback,
+        isCacheWidth: isCacheWidth,
+      ),
     );
   }
 
   Widget _octoImageBuilder(BuildContext context, Widget child) {
-    return widget.imageBuilder!(context, _image);
+    return imageBuilder!(context, _image);
   }
 
-  Widget _octoPlaceholderBuilder(BuildContext context) {
-    return widget.placeholder!(context, widget.imageUrl);
-  }
-
-  Widget _octoProgressIndicatorBuilder(
-    BuildContext context,
-    ImageChunkEvent? progress,
-  ) {
-    int? totalSize;
-    var downloaded = 0;
-    if (progress != null) {
-      totalSize = progress.expectedTotalBytes;
-      downloaded = progress.cumulativeBytesLoaded;
-    }
-    return widget.progressIndicatorBuilder!(
-      context,
-      widget.imageUrl,
-      DownloadProgress(widget.imageUrl, totalSize, downloaded),
-    );
-  }
-
-  Widget _octoErrorBuilder(
-    BuildContext context,
-    Object error,
-    StackTrace? stackTrace,
-  ) {
-    if (error is UnsupportedImageFormatException &&
-        widget.unsupportedImageBuilder != null) {
-      return widget.unsupportedImageBuilder!(
-          context, widget.imageUrl, error.bytes);
-    }
-    if (widget.errorBuilder != null) {
-      return widget.errorBuilder!(context, error, stackTrace);
-    }
-    if (widget.errorWidget != null) {
-      return widget.errorWidget!(context, widget.imageUrl, error);
-    }
-    return const SizedBox.shrink();
+  Widget? _octoPlaceholderBuilder(BuildContext context) {
+    return placeholder!(context, imageUrl);
   }
 }
