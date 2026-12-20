@@ -1,18 +1,19 @@
 extension FnvHashExt on String {
   /// FNV-1a 64bit hash algorithm optimized for Dart Strings
-  int get fnvHash {
-    var hash = 0xcbf29ce484222325;
+  BigInt get fnvHash {
+    var hash = BigInt.parse('cbf29ce484222325', radix: 16);
+    final prime = BigInt.from(0x100000001b3);
 
     var i = 0;
     while (i < length) {
       final codeUnit = codeUnitAt(i++);
-      hash ^= codeUnit >> 8;
-      hash *= 0x100000001b3;
-      hash ^= codeUnit & 0xFF;
-      hash *= 0x100000001b3;
+      hash ^= BigInt.from(codeUnit >> 8);
+      hash = (hash * prime).toUnsigned(64);
+      hash ^= BigInt.from(codeUnit & 0xFF);
+      hash = (hash * prime).toUnsigned(64);
     }
 
-    return hash;
+    return hash.toSigned(64);
   }
 
   String get fnvHashStr => fnvHash.toRadixString(16);
